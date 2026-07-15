@@ -180,7 +180,15 @@ impl ProviderCatalog {
                     Ok(selection) => Some(Ok(RouterDecision::RouteTo(selection))),
                     Err(e) => Some(Err(e)),
                 },
-                None => Some(Err(AiError::UnknownModel(target_id))),
+                // Unknown id means the router hallucinated or echoed a placeholder —
+                // fall through to the first routable model.
+                None => match registry.routable_models().first().copied() {
+                    Some(target) => match Self::selection_for_model(target) {
+                        Ok(selection) => Some(Ok(RouterDecision::RouteTo(selection))),
+                        Err(e) => Some(Err(e)),
+                    },
+                    None => Some(Err(AiError::NoConfiguredModels)),
+                },
             },
             RouterResponse::Answer(text) => Some(Ok(RouterDecision::AnsweredDirectly(
                 AiResponse {
@@ -189,6 +197,17 @@ impl ProviderCatalog {
                     model_id: response.model_id,
                 },
             ))),
+            RouterResponse::Fallback => {
+                // Router produced unusable output — forward to the first
+                // routable model so the user gets a real answer.
+                match registry.routable_models().first().copied() {
+                    Some(target) => match Self::selection_for_model(target) {
+                        Ok(selection) => Some(Ok(RouterDecision::RouteTo(selection))),
+                        Err(e) => Some(Err(e)),
+                    },
+                    None => Some(Err(AiError::NoConfiguredModels)),
+                }
+            }
         }
     }
 
@@ -209,6 +228,9 @@ impl ProviderCatalog {
 enum RouterResponse {
     Route(String),
     Answer(String),
+    /// Router output was unparseable or contained a placeholder — fall through
+    /// to the first routable model rather than showing garbage to the user.
+    Fallback,
 }
 
 fn parse_router_response(text: &str) -> RouterResponse {
@@ -235,8 +257,8 @@ fn parse_router_response(text: &str) -> RouterResponse {
         }
     }
 
-    // Fallback: treat the whole response as a direct answer
-    RouterResponse::Answer(text.to_owned())
+    // Fallback: router output was unparseable
+    RouterResponse::Fallback
 }
 
 fn build_routing_prompt(router: &ModelDefinition, registry: &ModelRegistry) -> String {
