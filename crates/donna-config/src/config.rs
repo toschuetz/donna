@@ -123,7 +123,19 @@ pub struct MicrosoftConfig {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct NotesConfig {
-    pub obsidian_vault_path: Option<PathBuf>,
+    pub vaults: Vec<VaultConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct VaultConfig {
+    /// Absolute path to the vault directory.
+    pub path: PathBuf,
+    /// Human-readable label shown in search results and tool context.
+    pub label: String,
+    /// Context scope: "work", "personal", or any custom string.
+    /// Used to filter vault access per task or conversation context.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

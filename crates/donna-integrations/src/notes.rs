@@ -5,6 +5,7 @@ pub use actions::{
     NoteActionError, NoteActionReceipt, NoteEdit, NoteWrite, OBSIDIAN_TARGET, ObsidianNoteAdapter,
 };
 
+use donna_config::VaultConfig;
 use donna_storage::{LocalStore, NewNoteMetadata, NoteMetadata, StorageError};
 use std::collections::BTreeSet;
 use std::error::Error;
@@ -43,34 +44,55 @@ impl ObsidianIndexer {
     }
 
     pub fn index_vault(&self, store: &LocalStore) -> Result<Vec<NoteMetadata>, NoteIndexError> {
-        let mut indexed = Vec::new();
-        for path in markdown_files(&self.vault_path)? {
-            let contents = read_to_string(&path)?;
-            let parsed = parse_markdown_metadata(&contents);
-            let note_path = path
-                .strip_prefix(&self.vault_path)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            let title = parsed
-                .title
-                .or_else(|| file_stem_title(&path))
-                .filter(|value| !value.trim().is_empty());
-            let modified_at = modified_seconds(&path)?;
-
-            indexed.push(store.upsert_note_metadata(&NewNoteMetadata {
-                vault_path: self.vault_path.to_string_lossy().into_owned(),
-                note_path,
-                title,
-                headings: parsed.headings,
-                tags: parsed.tags,
-                links: parsed.links,
-                modified_at,
-            })?);
-        }
-
-        Ok(indexed)
+        index_single_vault(&self.vault_path, store)
     }
+}
+
+/// Index all configured vaults, skipping paths that do not exist.
+pub fn index_all_vaults(
+    vaults: &[VaultConfig],
+    store: &LocalStore,
+) -> Result<Vec<NoteMetadata>, NoteIndexError> {
+    let mut all = Vec::new();
+    for vault in vaults {
+        if !vault.path.exists() {
+            continue;
+        }
+        all.extend(index_single_vault(&vault.path, store)?);
+    }
+    Ok(all)
+}
+
+fn index_single_vault(
+    vault_path: &Path,
+    store: &LocalStore,
+) -> Result<Vec<NoteMetadata>, NoteIndexError> {
+    let mut indexed = Vec::new();
+    for path in markdown_files(vault_path)? {
+        let contents = read_to_string(&path)?;
+        let parsed = parse_markdown_metadata(&contents);
+        let note_path = path
+            .strip_prefix(vault_path)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let title = parsed
+            .title
+            .or_else(|| file_stem_title(&path))
+            .filter(|value| !value.trim().is_empty());
+        let modified_at = modified_seconds(&path)?;
+
+        indexed.push(store.upsert_note_metadata(&NewNoteMetadata {
+            vault_path: vault_path.to_string_lossy().into_owned(),
+            note_path,
+            title,
+            headings: parsed.headings,
+            tags: parsed.tags,
+            links: parsed.links,
+            modified_at,
+        })?);
+    }
+    Ok(indexed)
 }
 
 pub fn parse_markdown_metadata(contents: &str) -> ParsedNoteMetadata {
