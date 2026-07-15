@@ -19,6 +19,7 @@ pub struct AppConfig {
     pub memory: MemoryConfig,
     pub attention: AttentionConfig,
     pub offline: OfflineConfig,
+    pub keepassxc: KeePassXcConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -165,6 +166,16 @@ pub struct AttentionConfig {
 pub struct OfflineConfig {
     pub show_stale_data_warnings: bool,
     pub queue_external_actions: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct KeePassXcConfig {
+    /// Absolute path to the KeePassXC database file.
+    pub database_path: Option<PathBuf>,
+    /// OS keyring reference for the KeePassXC master password.
+    /// Defaults to "donna/keepassxc-master".
+    pub password_ref: Option<String>,
 }
 
 #[derive(Debug)]
