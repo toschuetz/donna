@@ -174,18 +174,21 @@ impl ProviderCatalog {
             Err(e) => return Some(Err(e)),
         };
 
-        let trimmed = response.text.trim().trim_matches('`');
-        if let Some(target_id) = trimmed.strip_prefix("ROUTE:") {
-            let target_id = target_id.trim().trim_matches('`');
-            match registry.model_by_id(target_id) {
+        match parse_router_response(&response.text) {
+            RouterResponse::Route(target_id) => match registry.model_by_id(&target_id) {
                 Some(target) => match Self::selection_for_model(target) {
                     Ok(selection) => Some(Ok(RouterDecision::RouteTo(selection))),
                     Err(e) => Some(Err(e)),
                 },
-                None => Some(Err(AiError::UnknownModel(target_id.to_owned()))),
-            }
-        } else {
-            Some(Ok(RouterDecision::AnsweredDirectly(response)))
+                None => Some(Err(AiError::UnknownModel(target_id))),
+            },
+            RouterResponse::Answer(text) => Some(Ok(RouterDecision::AnsweredDirectly(
+                AiResponse {
+                    text,
+                    provider: response.provider,
+                    model_id: response.model_id,
+                },
+            ))),
         }
     }
 
@@ -201,6 +204,39 @@ impl ProviderCatalog {
             capabilities: family.capabilities(model.secret_ref.is_some()),
         })
     }
+}
+
+enum RouterResponse {
+    Route(String),
+    Answer(String),
+}
+
+fn parse_router_response(text: &str) -> RouterResponse {
+    #[derive(Deserialize)]
+    struct RouterJson {
+        route: Option<String>,
+        answer: Option<String>,
+    }
+
+    let trimmed = text.trim();
+    // Strip optional markdown code fences the model may add
+    let json_str = trimmed
+        .trim_start_matches("```json")
+        .trim_start_matches("```")
+        .trim_end_matches("```")
+        .trim();
+
+    if let Ok(parsed) = serde_json::from_str::<RouterJson>(json_str) {
+        if let Some(model_id) = parsed.route.filter(|s| !s.is_empty()) {
+            return RouterResponse::Route(model_id);
+        }
+        if let Some(answer) = parsed.answer.filter(|s| !s.is_empty()) {
+            return RouterResponse::Answer(answer);
+        }
+    }
+
+    // Fallback: treat the whole response as a direct answer
+    RouterResponse::Answer(text.to_owned())
 }
 
 fn build_routing_prompt(router: &ModelDefinition, registry: &ModelRegistry) -> String {
