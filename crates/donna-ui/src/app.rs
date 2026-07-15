@@ -563,7 +563,12 @@ impl DonnaApp {
         // Ask the routing model first (if configured). It either answers
         // directly — in which case we show its response immediately — or it
         // returns the id of the model that should handle the full request.
-        let routing_result = ProviderCatalog::route(&self.models, &request);
+        // Only expose models whose auth is present so the router never picks
+        // a target that would immediately fail with a missing-secret error.
+        let available_models = self
+            .models
+            .with_available_models(|model| load_model_auth_material_for(model).is_ok());
+        let routing_result = ProviderCatalog::route(&available_models, &request);
         let selection = match routing_result {
             Some(Ok(RouterDecision::AnsweredDirectly(response))) => {
                 self.chat.push_donna_message(response.text);
@@ -1034,17 +1039,11 @@ fn run_chat_worker(
     }
 }
 
-fn load_model_auth_material(
-    selection: &donna_ai::ProviderSelection,
+fn load_model_auth_material_for(
+    model: &donna_core::model::ModelDefinition,
 ) -> Result<Option<String>, String> {
-    if !selection.capabilities.requires_secret {
+    let Some(secret_ref) = model.secret_ref.as_deref() else {
         return Ok(None);
-    }
-    let Some(secret_ref) = selection.model.secret_ref.as_deref() else {
-        return Err(format!(
-            "{} needs auth, but no secret reference is configured.",
-            selection.model.label
-        ));
     };
     let store = KeyringSecretStore::default();
     let secret = store
@@ -1056,9 +1055,18 @@ fn load_model_auth_material(
         .ok_or_else(|| {
             format!(
                 "{} auth is missing at secret reference '{secret_ref}'. Run donna --auth again to refresh OS secret storage.",
-                selection.model.label
+                model.label
             )
         })
+}
+
+fn load_model_auth_material(
+    selection: &donna_ai::ProviderSelection,
+) -> Result<Option<String>, String> {
+    if !selection.capabilities.requires_secret {
+        return Ok(None);
+    }
+    load_model_auth_material_for(&selection.model)
 }
 
 impl eframe::App for DonnaApp {
