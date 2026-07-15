@@ -16,14 +16,10 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn resolve_secret_store(config: &AppConfig) -> Box<dyn SecretStore> {
-    if let Some(db_path) = &config.keepassxc.database_path {
-        let password_ref = config
-            .keepassxc
-            .password_ref
-            .as_deref()
-            .unwrap_or("donna/keepassxc-master")
-            .to_owned();
-        return Box::new(KeePassXcSecretStore::new(db_path.clone(), password_ref));
+    if !config.keepassxc.databases.is_empty() {
+        return Box::new(KeePassXcSecretStore::new(
+            config.keepassxc.databases.clone(),
+        ));
     }
     Box::new(KeyringSecretStore::default())
 }
