@@ -120,6 +120,9 @@ fn chat_message_uses_selected_ai_provider() {
             model: "mock".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let initial_count = harness.state().chat.messages().len();
@@ -154,6 +157,9 @@ fn asks_for_name_after_response_when_unknown() {
             model: "mock".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
 
@@ -183,6 +189,9 @@ fn does_not_ask_for_name_after_user_provides_it() {
             model: "mock".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
 
@@ -210,6 +219,9 @@ fn chat_prompt_includes_persisted_memories() {
             model: "mock".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
 
@@ -249,6 +261,9 @@ fn todo_query_without_open_todos_uses_model_tool() {
             model: "mock-response:{\"tool\":\"list_open_todos\",\"arguments\":{}}".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let initial_count = harness.state().chat.messages().len();
@@ -277,6 +292,9 @@ fn what_do_i_need_to_do_is_query_not_new_todo() {
             model: "mock-response:{\"tool\":\"list_open_todos\",\"arguments\":{}}".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
 
@@ -306,6 +324,9 @@ fn todo_query_tool_lists_only_stored_open_todos() {
             model: "mock-response:{\"tool\":\"list_open_todos\",\"arguments\":{}}".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     harness
@@ -350,6 +371,9 @@ fn chat_can_change_open_todo_severity() {
             model: "mock-response:{\"tool\":\"update_todo_severity\",\"arguments\":{\"todo_id\":1,\"severity\":\"high\"}}".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let todo = harness
@@ -394,6 +418,9 @@ fn chat_can_complete_existing_todo_and_create_another() {
             model: format!("mock-response:{tool_reply}"),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let old = harness
@@ -437,6 +464,9 @@ fn chat_can_delete_todo() {
             model: format!("mock-response:{tool_reply}"),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let todo = harness
@@ -485,6 +515,9 @@ fn chat_can_complete_todo_with_common_tool_call_variants() {
             model: format!("mock-response:{tool_reply}"),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let todo = harness
@@ -522,6 +555,9 @@ fn chat_can_delete_todo_with_top_level_id() {
             model: format!("mock-response:{tool_reply}"),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let todo = harness
@@ -561,6 +597,9 @@ fn normal_todo_listing_excludes_done_todos() {
             model: "mock-response:{\"tool\":\"list_todos\",\"arguments\":{}}".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let store = harness.state().store.as_ref().expect("store");
@@ -600,6 +639,9 @@ fn explicit_completed_todo_listing_shows_done_todos() {
             model: "mock-response:{\"tool\":\"list_completed_todos\",\"arguments\":{}}".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let store = harness.state().store.as_ref().expect("store");
@@ -639,6 +681,9 @@ fn singular_completed_todo_listing_alias_shows_done_todos() {
             model: "mock-response:{\"tool\":\"list_completed_todo\",\"arguments\":{}}".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let store = harness.state().store.as_ref().expect("store");
@@ -706,6 +751,9 @@ fn create_todo_tool_rejects_ungrounded_title() {
             model: format!("mock-response:{tool_reply}"),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
 
@@ -731,6 +779,9 @@ fn create_todo_tool_persists_due_at() {
             model: format!("mock-response:{tool_reply}"),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
 
@@ -757,6 +808,9 @@ fn update_todo_due_at_tool_changes_existing_todo() {
             model: format!("mock-response:{tool_reply}"),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let todo = harness
@@ -795,6 +849,9 @@ fn raw_todo_context_response_is_rendered_as_human_text() {
             model: "mock-response:id=1 severity=high title=fix typo".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     harness
@@ -842,6 +899,9 @@ fn bullet_raw_todo_context_response_is_rendered_as_human_text() {
             model: "mock-response:- id=2 severity=high title=fix typo\n- id=2 severity=low title=review Markus' cloud article".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     harness
@@ -891,6 +951,9 @@ fn generic_create_todo_phrase_is_rejected_not_reinterpreted() {
             model: format!("mock-response:{tool_reply}"),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let todo = harness
@@ -935,6 +998,9 @@ fn chat_can_answer_open_todo_severity() {
             model: "mock-response:{\"tool\":\"list_open_todos\",\"arguments\":{}}".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     harness
@@ -971,6 +1037,9 @@ fn model_tool_lists_open_todos_with_severity() {
             model: "mock-response:{\"tool\":\"list_open_todos\",\"arguments\":{}}".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     let store = harness.state().store.as_ref().expect("store");
@@ -1015,6 +1084,9 @@ fn embedded_tool_call_response_is_rendered_as_human_text() {
             model: format!("mock-response:{model_reply}"),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
     harness
@@ -1092,6 +1164,9 @@ fn chat_submission_enters_thinking_state_before_response_finishes() {
             model: "mock".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
 

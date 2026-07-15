@@ -1,4 +1,5 @@
 use donna_config::{AppConfig, ModelConfig};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelDefinition {
@@ -8,6 +9,9 @@ pub struct ModelDefinition {
     pub model: String,
     pub base_url: Option<String>,
     pub secret_ref: Option<String>,
+    pub description: Option<String>,
+    pub routing_model: bool,
+    pub routing_prompt_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -41,6 +45,20 @@ impl ModelRegistry {
 
     pub fn model_by_id(&self, model_id: &str) -> Option<&ModelDefinition> {
         self.models.iter().find(|model| model.id == model_id)
+    }
+
+    /// Returns the single routing model, if one is configured.
+    pub fn routing_model(&self) -> Option<&ModelDefinition> {
+        self.models.iter().find(|model| model.routing_model)
+    }
+
+    /// Returns all non-routing models with their descriptions, for injection
+    /// into the routing prompt.
+    pub fn routable_models(&self) -> Vec<&ModelDefinition> {
+        self.models
+            .iter()
+            .filter(|model| !model.routing_model)
+            .collect()
     }
 
     pub fn task_model(
@@ -92,6 +110,9 @@ impl From<ModelConfig> for ModelDefinition {
             model: config.model,
             base_url: config.base_url,
             secret_ref: config.secret_ref,
+            description: config.description,
+            routing_model: config.routing_model,
+            routing_prompt_path: config.routing_prompt_path,
         }
     }
 }
