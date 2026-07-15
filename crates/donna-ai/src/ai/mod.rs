@@ -174,9 +174,9 @@ impl ProviderCatalog {
             Err(e) => return Some(Err(e)),
         };
 
-        let trimmed = response.text.trim();
+        let trimmed = response.text.trim().trim_matches('`');
         if let Some(target_id) = trimmed.strip_prefix("ROUTE:") {
-            let target_id = target_id.trim();
+            let target_id = target_id.trim().trim_matches('`');
             match registry.model_by_id(target_id) {
                 Some(target) => match Self::selection_for_model(target) {
                     Ok(selection) => Some(Ok(RouterDecision::RouteTo(selection))),
