@@ -53,6 +53,37 @@ Donna opens a desktop window titled `Donna`. On first launch it creates
 `~/.config/donna/donna.toml` on Linux and opens a SQLite database under
 `~/.local/share/donna/` unless you configure another path.
 
+## macOS Autostart
+
+The `install/` directory contains LaunchAgent plists and an install script for
+macOS. Running the script installs Donna and Ollama as login items that start
+automatically on every boot.
+
+```sh
+bash install/install-macos.sh
+```
+
+This installs three LaunchAgents:
+
+| Agent | Purpose |
+|---|---|
+| `com.ollama.serve` | Starts `ollama serve` at login and keeps it running |
+| `com.ollama.preload` | Preloads `qwen2.5:0.5b` (router model) after Ollama is up |
+| `com.donna.app` | Starts Donna at login |
+
+The router model (`qwen2.5:0.5b`) is preloaded immediately so simple requests
+and routing decisions are answered without delay. The full model (`llama3.3`)
+loads on demand when Donna routes a complex request to it.
+
+To uninstall:
+
+```sh
+for plist in com.ollama.serve com.ollama.preload com.donna.app; do
+    launchctl unload ~/Library/LaunchAgents/$plist.plist
+    rm ~/Library/LaunchAgents/$plist.plist
+done
+```
+
 ## First-Run Checklist
 
 1. Start Donna once so it can create the default TOML config.
