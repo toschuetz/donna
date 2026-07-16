@@ -1,7 +1,8 @@
 use donna_config::AppConfig;
 use donna_integrations::auth::run_auth_wizard;
+use donna_integrations::keepassxc::KeePassXcSecretStore;
 use donna_integrations::microsoft::background_sync::run_sync_once as run_microsoft_sync_once;
-use donna_integrations::secrets::KeyringSecretStore;
+use donna_integrations::secrets::{KeyringSecretStore, SecretStore};
 use donna_storage::LocalStore;
 use donna_ui::app::{DonnaApp, native_options};
 use donna_ui::ipc::{
@@ -13,6 +14,15 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+fn resolve_secret_store(config: &AppConfig) -> Box<dyn SecretStore> {
+    if !config.keepassxc.databases.is_empty() {
+        return Box::new(KeePassXcSecretStore::new(
+            config.keepassxc.databases.clone(),
+        ));
+    }
+    Box::new(KeyringSecretStore::default())
+}
 
 fn main() -> eframe::Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
@@ -30,7 +40,9 @@ fn main() -> eframe::Result<()> {
     }
 
     if args.iter().any(|arg| arg == "--auth") {
-        if let Err(error) = run_auth_wizard(config_path.clone(), &KeyringSecretStore::default()) {
+        let (config, _) = AppConfig::load_or_default_at(&config_path);
+        let secret_store = resolve_secret_store(&config);
+        if let Err(error) = run_auth_wizard(config_path.clone(), secret_store.as_ref()) {
             eprintln!("{error}");
             std::process::exit(1);
         }
@@ -83,8 +95,9 @@ fn run_hidden_daemon(
             return;
         }
     };
+    let secret_store = resolve_secret_store(&config);
     eprintln!("donna hidden: triggering Microsoft sync (startup)");
-    if let Err(error) = run_microsoft_sync_once(&store, &config, &KeyringSecretStore::default()) {
+    if let Err(error) = run_microsoft_sync_once(&store, &config, secret_store.as_ref()) {
         eprintln!("donna hidden: microsoft sync failed on startup: {error}");
     }
     let mut last_check_minute = None;
@@ -110,7 +123,7 @@ fn run_hidden_daemon(
         if last_microsoft_sync_minute != Some(minute) {
             last_microsoft_sync_minute = Some(minute);
             eprintln!("donna hidden: triggering Microsoft sync (minute={minute})");
-            if let Err(error) = run_microsoft_sync_once(&store, &config, &KeyringSecretStore::default()) {
+            if let Err(error) = run_microsoft_sync_once(&store, &config, secret_store.as_ref()) {
                 eprintln!("donna hidden: microsoft sync failed: {error}");
             }
         }
