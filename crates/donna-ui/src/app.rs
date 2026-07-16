@@ -2,7 +2,7 @@ use crate::avatar::AvatarManager;
 use crate::ipc::{IpcEvent, wakeup_window};
 use donna_ai::{
     AiMessage, AiProvider, AiRequest, AiRole, MockProvider, OllamaProvider,
-    OpenAiCompatibleProvider, ProviderCatalog, ProviderFamily,
+    OpenAiCompatibleProvider, ProviderCatalog, ProviderFamily, RouterDecision,
 };
 use donna_config::AppConfig;
 use donna_core::chat::{ChatSession, Speaker};
@@ -539,35 +539,62 @@ impl DonnaApp {
     }
 
     fn start_chat_response(&mut self) {
-        let selection =
-            match ProviderCatalog::select_chat_model(&self.models, &self.selected_model_id) {
-                Ok(selection) => selection,
-                Err(error) => {
-                    self.chat
-                        .push_donna_message(format!("I could not select the chat model: {error}"));
-                    return;
-                }
-            };
         let prompt = load_system_prompt(&self.config);
         if let Some(notice) = prompt.notice {
             self.config_notice = Some(notice);
         }
         let system_prompt = self.system_prompt_with_memories(prompt.content);
-        let request =
-            self.chat
-                .messages()
-                .iter()
-                .fold(
-                    AiRequest::new(system_prompt),
-                    |request, message| match message.speaker {
-                        Speaker::Donna => request.with_message(AiMessage::trusted(
-                            AiRole::Assistant,
-                            message.text.as_str(),
-                        )),
-                        Speaker::User => request
-                            .with_message(AiMessage::trusted(AiRole::User, message.text.as_str())),
-                    },
-                );
+        let request = self
+            .chat
+            .messages()
+            .iter()
+            .fold(
+                AiRequest::new(system_prompt),
+                |request, message| match message.speaker {
+                    Speaker::Donna => request.with_message(AiMessage::trusted(
+                        AiRole::Assistant,
+                        message.text.as_str(),
+                    )),
+                    Speaker::User => request
+                        .with_message(AiMessage::trusted(AiRole::User, message.text.as_str())),
+                },
+            );
+
+        // Ask the routing model first (if configured). It either answers
+        // directly — in which case we show its response immediately — or it
+        // returns the id of the model that should handle the full request.
+        // Only expose models whose auth is present so the router never picks
+        // a target that would immediately fail with a missing-secret error.
+        let available_models = self
+            .models
+            .with_available_models(|model| load_model_auth_material_for(model).is_ok());
+        let routing_result = ProviderCatalog::route(&available_models, &request);
+        let selection = match routing_result {
+            Some(Ok(RouterDecision::AnsweredDirectly(response))) => {
+                self.chat.push_donna_message(response.text);
+                self.response_in_progress = false;
+                return;
+            }
+            Some(Ok(RouterDecision::RouteTo(routed_selection))) => routed_selection,
+            Some(Err(error)) => {
+                self.chat
+                    .push_donna_message(format!("Routing failed: {error}"));
+                return;
+            }
+            // No routing model configured — fall through to normal selection.
+            None => {
+                match ProviderCatalog::select_chat_model(&self.models, &self.selected_model_id) {
+                    Ok(selection) => selection,
+                    Err(error) => {
+                        self.chat.push_donna_message(format!(
+                            "I could not select the chat model: {error}"
+                        ));
+                        return;
+                    }
+                }
+            }
+        };
+
         let auth_material = match load_model_auth_material(&selection) {
             Ok(auth_material) => auth_material,
             Err(error) => {
@@ -1012,17 +1039,11 @@ fn run_chat_worker(
     }
 }
 
-fn load_model_auth_material(
-    selection: &donna_ai::ProviderSelection,
+fn load_model_auth_material_for(
+    model: &donna_core::model::ModelDefinition,
 ) -> Result<Option<String>, String> {
-    if !selection.capabilities.requires_secret {
+    let Some(secret_ref) = model.secret_ref.as_deref() else {
         return Ok(None);
-    }
-    let Some(secret_ref) = selection.model.secret_ref.as_deref() else {
-        return Err(format!(
-            "{} needs auth, but no secret reference is configured.",
-            selection.model.label
-        ));
     };
     let store = KeyringSecretStore::default();
     let secret = store
@@ -1034,9 +1055,18 @@ fn load_model_auth_material(
         .ok_or_else(|| {
             format!(
                 "{} auth is missing at secret reference '{secret_ref}'. Run donna --auth again to refresh OS secret storage.",
-                selection.model.label
+                model.label
             )
         })
+}
+
+fn load_model_auth_material(
+    selection: &donna_ai::ProviderSelection,
+) -> Result<Option<String>, String> {
+    if !selection.capabilities.requires_secret {
+        return Ok(None);
+    }
+    load_model_auth_material_for(&selection.model)
 }
 
 impl eframe::App for DonnaApp {

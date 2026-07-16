@@ -190,6 +190,9 @@ fn messages_do_not_expand_computed_chat_width() {
             model: "mock".to_owned(),
             base_url: Some("mock://local".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         });
     });
 

@@ -93,6 +93,18 @@ pub struct ModelConfig {
     pub base_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret_ref: Option<String>,
+    /// Free-text description injected into the routing prompt so the router
+    /// knows when to delegate to this model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Marks this model as the routing model. At most one model may have this
+    /// set to true. When present, routing is globally enabled.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub routing_model: bool,
+    /// Path to a custom routing system prompt. Falls back to the built-in
+    /// default when absent. Only read when `routing_model = true`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing_prompt_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -394,6 +406,9 @@ fn default_models() -> Vec<ModelConfig> {
             model: "llama3.1".to_owned(),
             base_url: Some("http://localhost:11434".to_owned()),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         },
         ModelConfig {
             id: "openai-compatible".to_owned(),
@@ -402,6 +417,9 @@ fn default_models() -> Vec<ModelConfig> {
             model: "gpt-4.1-mini".to_owned(),
             base_url: Some("https://api.openai.com/v1".to_owned()),
             secret_ref: Some("donna/openai".to_owned()),
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         },
         ModelConfig {
             id: "github-copilot-compatible".to_owned(),
@@ -410,6 +428,9 @@ fn default_models() -> Vec<ModelConfig> {
             model: "gpt-4.1".to_owned(),
             base_url: Some("https://api.githubcopilot.com".to_owned()),
             secret_ref: Some("donna/github-copilot".to_owned()),
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         },
     ]
 }

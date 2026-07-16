@@ -126,6 +126,9 @@ fn configure_secret_model(
             model: model_name,
             base_url: Some(base_url),
             secret_ref: Some(secret_ref.clone()),
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         },
     );
     if prompt_yes_no("Use this provider as the selected chat model", true)? {
@@ -181,6 +184,9 @@ fn configure_ollama(config_path: &Path) -> Result<(), AuthWizardError> {
             model: model_name,
             base_url: Some(base_url),
             secret_ref: None,
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         },
     );
     if prompt_yes_no("Use Ollama as the selected chat model", true)? {
@@ -384,6 +390,9 @@ mod tests {
                 model: "gpt-4.1".to_owned(),
                 base_url: Some("https://example.test/v1".to_owned()),
                 secret_ref: Some("donna/test-openai".to_owned()),
+                description: None,
+                routing_model: false,
+                routing_prompt_path: None,
             },
         );
 

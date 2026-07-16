@@ -1,4 +1,5 @@
 use donna_config::{AppConfig, ModelConfig};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelDefinition {
@@ -8,6 +9,9 @@ pub struct ModelDefinition {
     pub model: String,
     pub base_url: Option<String>,
     pub secret_ref: Option<String>,
+    pub description: Option<String>,
+    pub routing_model: bool,
+    pub routing_prompt_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -28,6 +32,20 @@ impl ModelRegistry {
         }
     }
 
+    /// Returns a registry that keeps all routing models plus any non-routing
+    /// model for which `is_available` returns `true`. Use this to exclude
+    /// models whose secrets are not present before routing.
+    pub fn with_available_models(&self, is_available: impl Fn(&ModelDefinition) -> bool) -> Self {
+        Self {
+            models: self
+                .models
+                .iter()
+                .filter(|model| model.routing_model || is_available(model))
+                .cloned()
+                .collect(),
+        }
+    }
+
     pub fn models(&self) -> &[ModelDefinition] {
         &self.models
     }
@@ -41,6 +59,20 @@ impl ModelRegistry {
 
     pub fn model_by_id(&self, model_id: &str) -> Option<&ModelDefinition> {
         self.models.iter().find(|model| model.id == model_id)
+    }
+
+    /// Returns the single routing model, if one is configured.
+    pub fn routing_model(&self) -> Option<&ModelDefinition> {
+        self.models.iter().find(|model| model.routing_model)
+    }
+
+    /// Returns all non-routing models with their descriptions, for injection
+    /// into the routing prompt.
+    pub fn routable_models(&self) -> Vec<&ModelDefinition> {
+        self.models
+            .iter()
+            .filter(|model| !model.routing_model)
+            .collect()
     }
 
     pub fn task_model(
@@ -92,6 +124,9 @@ impl From<ModelConfig> for ModelDefinition {
             model: config.model,
             base_url: config.base_url,
             secret_ref: config.secret_ref,
+            description: config.description,
+            routing_model: config.routing_model,
+            routing_prompt_path: config.routing_prompt_path,
         }
     }
 }
@@ -159,5 +194,19 @@ mod tests {
             .expect("fallback task model");
 
         assert_eq!(model.id, "ollama-local");
+    }
+
+    #[test]
+    fn with_available_models_keeps_routing_model_and_filters_routable() {
+        let config = AppConfig::default();
+        let registry = ModelRegistry::from_config(&config);
+
+        // Simulate: only ollama-local is available (openai/copilot have no secret)
+        let filtered = registry.with_available_models(|model| model.id == "ollama-local");
+
+        let ids: Vec<&str> = filtered.models().iter().map(|m| m.id.as_str()).collect();
+        assert!(ids.contains(&"ollama-local"));
+        assert!(!ids.contains(&"openai-compatible"));
+        assert!(!ids.contains(&"github-copilot-compatible"));
     }
 }

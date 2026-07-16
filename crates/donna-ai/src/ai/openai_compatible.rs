@@ -424,6 +424,9 @@ mod tests {
             model: "gpt-4.1-mini".to_owned(),
             base_url: Some("https://api.openai.com/v1".to_owned()),
             secret_ref: Some("donna/openai".to_owned()),
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         };
         let request = AiRequest::new("system").with_message(AiMessage::trusted(AiRole::User, "hi"));
 
@@ -444,6 +447,9 @@ mod tests {
             model: "gpt-5.5".to_owned(),
             base_url: Some("https://api.openai.com/v1".to_owned()),
             secret_ref: Some("donna/openai".to_owned()),
+            description: None,
+            routing_model: false,
+            routing_prompt_path: None,
         };
         let request = AiRequest::new("system").with_message(AiMessage::trusted(AiRole::User, "hi"));
 
