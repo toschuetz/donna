@@ -385,6 +385,143 @@ Common todo operations:
 Todos are stored locally in SQLite and are available for search and context
 across your entire chat session.
 
+## Customizing Extraction Patterns
+
+Donna extracts structured information (todos, memories, facts) from your messages
+in shell mode using configurable extraction patterns. By default, built-in patterns
+are used, but you can customize them by creating an extraction patterns configuration
+file.
+
+### Configuration File
+
+Create or edit:
+
+```text
+~/.config/donna/extraction_patterns.toml
+```
+
+If the file doesn't exist, Donna uses built-in defaults. If there are parsing errors,
+Donna logs a warning and falls back to defaults.
+
+### Pattern Sections
+
+#### Todo Triggers
+
+Define phrases that indicate a todo item with their default severity level:
+
+```toml
+[[todos.triggers]]
+phrase = "i need to "
+default_severity = "middle"
+
+[[todos.triggers]]
+phrase = "i must "
+default_severity = "high"
+
+[[todos.triggers]]
+phrase = "add todo: "
+default_severity = "middle"
+```
+
+Severity levels: `"high"`, `"middle"` (default), `"low"`
+
+#### Severity Patterns
+
+Override todo severity based on message content:
+
+```toml
+high_severity_patterns = [
+    "high priority",
+    "urgent",
+    "critical",
+    "important",
+]
+
+low_severity_patterns = [
+    "low priority",
+    "when you get a chance",
+    "whenever",
+]
+```
+
+#### Due Date Patterns
+
+Map date keywords to days offset from today (0 = today, 1 = tomorrow, etc.):
+
+```toml
+[[todos.due_date_patterns]]
+pattern = "tomorrow"
+days_offset = 1
+
+[[todos.due_date_patterns]]
+pattern = "this week"
+days_offset = 7
+```
+
+#### Query Patterns (Question Detection)
+
+Prevent extracting questions as todos. If a message starts with any of these patterns,
+no todo will be extracted:
+
+```toml
+query_patterns = [
+    "what do i need to",
+    "what do i have to",
+    "what should i",
+]
+```
+
+#### Todo Query Patterns
+
+Detect when users ask about their todos. These patterns trigger todo queries with
+different types: "open", "completed", "today", "tomorrow", "overdue":
+
+```toml
+[[todos.todo_queries]]
+pattern = "open todo"
+query_type = "open"
+
+[[todos.todo_queries]]
+pattern = "todo for tomorrow"
+query_type = "tomorrow"
+
+[[todos.todo_queries]]
+pattern = "completed todo"
+query_type = "completed"
+
+[[todos.todo_queries]]
+pattern = "overdue"
+query_type = "overdue"
+```
+
+### Example
+
+To add a custom trigger for "gotta" or customize severity keywords:
+
+```toml
+[todos]
+[[todos.triggers]]
+phrase = "gotta "
+default_severity = "high"
+
+[[todos.triggers]]
+phrase = "i need to "
+default_severity = "middle"
+
+high_severity_patterns = [
+    "urgent",
+    "critical",
+    "asap",
+    "blocking",
+]
+```
+
+### Default Configuration
+
+A fully-commented example configuration file is included in the repository at
+`assets/extraction/default_patterns.toml`. Copy it to `~/.config/donna/extraction_patterns.toml`
+and modify as needed.
+
 ## Tasks And Markdown Prompts
 
 Donna reads task definitions from:

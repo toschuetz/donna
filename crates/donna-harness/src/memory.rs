@@ -1,4 +1,4 @@
-use donna_config::MemoryConfig;
+use donna_config::{ExtractionConfig, MemoryConfig};
 use donna_storage::{LocalStore, NewMemory, NewPerson, NewTodo, StorageError};
 
 const CHAT_SOURCE: &str = "donna_chat";
@@ -25,15 +25,24 @@ pub struct PersistedExtraction {
     pub skipped_sensitive: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MemoryExtractor {
     require_sensitive_approval: bool,
+    extraction_config: ExtractionConfig,
 }
 
 impl MemoryExtractor {
     pub fn from_config(config: &MemoryConfig) -> Self {
+        Self::with_extraction_config(config, ExtractionConfig::default())
+    }
+
+    pub fn with_extraction_config(
+        config: &MemoryConfig,
+        extraction_config: ExtractionConfig,
+    ) -> Self {
         Self {
             require_sensitive_approval: config.require_sensitive_approval,
+            extraction_config,
         }
     }
 
@@ -99,7 +108,23 @@ impl MemoryExtractor {
             );
         }
 
+        for todo in extract_todos(message, &self.extraction_config) {
+            extraction.todos.push(todo);
+        }
+
         extraction
+    }
+
+    pub fn detect_todo_query(&self, message: &str) -> Option<String> {
+        let lower = message.to_lowercase();
+
+        for query_pattern in &self.extraction_config.todos.todo_queries {
+            if lower.contains(&query_pattern.pattern.to_lowercase()) {
+                return Some(query_pattern.query_type.clone());
+            }
+        }
+
+        None
     }
 
     pub fn persist(
@@ -338,6 +363,81 @@ fn contains_sensitive_data(content: &str) -> bool {
     .any(|needle| lower.contains(needle))
 }
 
+fn extract_todos(message: &str, config: &ExtractionConfig) -> Vec<NewTodo> {
+    let lower = message.to_lowercase();
+
+    for query_pattern in &config.todos.query_patterns {
+        if lower.starts_with(&query_pattern.to_lowercase()) {
+            return Vec::new();
+        }
+    }
+
+    let mut todos = Vec::new();
+
+    for trigger in &config.todos.triggers {
+        if let Some(rest) = extract_after(message, &[trigger.phrase.as_str()]) {
+            let todo_text = clean_clause(rest);
+            if todo_text.is_empty() {
+                continue;
+            }
+
+            let (severity, due_at) = extract_todo_metadata(message, config);
+            let severity = if severity.is_empty() {
+                trigger.default_severity.clone()
+            } else {
+                severity
+            };
+
+            todos.push(NewTodo {
+                title: todo_text,
+                notes: None,
+                source: CHAT_SOURCE.to_owned(),
+                related_topic: None,
+                severity,
+                due_at,
+            });
+        }
+    }
+
+    todos
+}
+
+fn extract_todo_metadata(message: &str, config: &ExtractionConfig) -> (String, Option<i64>) {
+    let lower = message.to_lowercase();
+    let mut severity = String::new();
+    let mut due_at = None;
+
+    for pattern in &config.todos.high_severity_patterns {
+        if lower.contains(&pattern.to_lowercase()) {
+            severity = "high".to_owned();
+            break;
+        }
+    }
+
+    if severity.is_empty() {
+        for pattern in &config.todos.low_severity_patterns {
+            if lower.contains(&pattern.to_lowercase()) {
+                severity = "low".to_owned();
+                break;
+            }
+        }
+    }
+
+    for due_pattern in &config.todos.due_date_patterns {
+        if lower.contains(&due_pattern.pattern.to_lowercase()) {
+            if let Ok(now) = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+            {
+                let seconds_per_day = 86400;
+                due_at = Some(now.as_secs() as i64 + (due_pattern.days_offset * seconds_per_day));
+            }
+            break;
+        }
+    }
+
+    (severity, due_at)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{MemoryExtractor, SensitiveMemoryApproval};
@@ -464,5 +564,85 @@ mod tests {
                 .iter()
                 .any(|memory| memory.content == "User name: Frieder")
         );
+    }
+
+    #[test]
+    fn extracts_todos_from_natural_language() {
+        let extractor = MemoryExtractor::from_config(&MemoryConfig::default());
+        let extraction = extractor.extract_user_message(
+            "I need to file the receipts from the conference, mark it as high priority for tomorrow.",
+        );
+
+        assert_eq!(extraction.todos.len(), 1);
+        assert!(extraction.todos[0].title.contains("file"));
+        assert!(extraction.todos[0].title.contains("receipts"));
+        assert_eq!(extraction.todos[0].severity, "high");
+        assert_eq!(extraction.todos[0].source, "donna_chat");
+        assert!(extraction.todos[0].due_at.is_some());
+    }
+
+    #[test]
+    fn extracts_multiple_todos_from_message() {
+        let extractor = MemoryExtractor::from_config(&MemoryConfig::default());
+        let extraction = extractor.extract_user_message(
+            "I need to update the deployment. I must write documentation tomorrow.",
+        );
+
+        assert_eq!(extraction.todos.len(), 2);
+        assert!(extraction.todos[0].title.contains("update"));
+        assert_eq!(extraction.todos[0].severity, "middle");
+        assert!(extraction.todos[1].title.contains("documentation"));
+        assert_eq!(extraction.todos[1].severity, "high");
+    }
+
+    #[test]
+    fn extracts_todo_with_default_severity() {
+        let extractor = MemoryExtractor::from_config(&MemoryConfig::default());
+        let extraction =
+            extractor.extract_user_message("I have to review the code changes today");
+
+        assert_eq!(extraction.todos.len(), 1);
+        assert_eq!(extraction.todos[0].title, "review the code changes today");
+        assert_eq!(extraction.todos[0].severity, "middle");
+    }
+
+    #[test]
+    fn skips_incomplete_todo_patterns() {
+        let extractor = MemoryExtractor::from_config(&MemoryConfig::default());
+        let extraction = extractor.extract_user_message("I need to . Remember that important!");
+
+        assert!(extraction.todos.is_empty());
+    }
+
+    #[test]
+    fn persists_extracted_todos_to_database() {
+        let extractor = MemoryExtractor::from_config(&MemoryConfig::default());
+        let store = LocalStore::in_memory().expect("store");
+        let extraction = extractor.extract_user_message("I need to file receipts tomorrow");
+
+        let persisted = extractor
+            .persist(
+                &store,
+                &extraction,
+                SensitiveMemoryApproval::RejectSensitive,
+            )
+            .expect("persist");
+
+        assert_eq!(persisted.todo_ids.len(), 1);
+        let todo = store.todo(persisted.todo_ids[0]).expect("todo");
+        assert_eq!(todo.title, "file receipts tomorrow");
+        assert_eq!(todo.severity, "middle");
+        assert_eq!(todo.source, "donna_chat");
+        assert_eq!(todo.status, "open");
+    }
+
+    #[test]
+    fn extracts_urgent_todo_with_high_priority() {
+        let extractor = MemoryExtractor::from_config(&MemoryConfig::default());
+        let extraction = extractor.extract_user_message("I need to fix this urgent bug");
+
+        assert_eq!(extraction.todos.len(), 1);
+        assert!(extraction.todos[0].title.contains("fix"));
+        assert_eq!(extraction.todos[0].severity, "high");
     }
 }

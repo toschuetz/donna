@@ -73,6 +73,7 @@ Unsorted backlog of ideas and improvements under consideration.
 |------|--------|--------|
 | Self-awareness via config injection | 5 | 2 |
 | `/config` command (connectors + models) | 5 | 3 |
+| Live config reload (restart-free `donna.toml` apply) | 4 | 3 |
 | Permission system | 5 | 3 |
 | Personal / business scope separation | 4 | 3 |
 

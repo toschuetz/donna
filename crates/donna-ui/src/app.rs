@@ -4,7 +4,7 @@ use donna_ai::{
     AiMessage, AiProvider, AiRequest, AiRole, MockProvider, OllamaProvider,
     OpenAiCompatibleProvider, ProviderCatalog, ProviderFamily, RouterDecision,
 };
-use donna_config::AppConfig;
+use donna_config::{AppConfig, ExtractionConfig};
 use donna_core::chat::{ChatSession, Speaker};
 use donna_core::command::{AppCommand, ParsedInput, parse_input};
 use donna_core::model::ModelRegistry;
@@ -203,9 +203,17 @@ impl DonnaApp {
                 Vec::new()
             }
         };
+        let (extraction_config, extraction_notice) =
+            ExtractionConfig::load_or_default_at(ExtractionConfig::default_path());
+        if extraction_notice.is_some() {
+            eprintln!("donna: {}", extraction_notice.as_ref().unwrap());
+        }
         let mut app = Self {
             config_path,
-            memory_extractor: MemoryExtractor::from_config(&config.memory),
+            memory_extractor: MemoryExtractor::with_extraction_config(
+                &config.memory,
+                extraction_config,
+            ),
             config,
             config_notice,
             chat: ChatSession::with_welcome_message(welcome_message),
@@ -275,6 +283,12 @@ impl DonnaApp {
                 self.pending_exit_confirmation = false;
                 self.state = DonnaState::Idle;
                 self.chat.push_user_message(message.as_str());
+
+                if let Some(query_result) = self.try_execute_todo_query(&message) {
+                    self.chat.push_donna_message(query_result);
+                    return;
+                }
+
                 self.persist_structured_chat_records(&message);
                 if !self.name_prompt_asked && !self.knows_user_name() {
                     self.name_prompt_asked = true;
@@ -492,6 +506,10 @@ impl DonnaApp {
     }
 
     fn persist_structured_chat_records(&mut self, message: &str) -> String {
+        let Some(store) = &self.store else {
+            return "Local storage is currently unavailable.".to_owned();
+        };
+
         let extraction = self.memory_extractor.extract_user_message(message);
         if extraction.memories.is_empty()
             && extraction.sensitive_memories.is_empty()
@@ -500,11 +518,6 @@ impl DonnaApp {
         {
             return "I kept this exchange in memory only.".to_owned();
         }
-
-        let Some(store) = &self.store else {
-            return "I identified structured information, but local storage is unavailable."
-                .to_owned();
-        };
 
         let sensitive_count = extraction.sensitive_memories.len();
         match self.memory_extractor.persist(
@@ -541,6 +554,156 @@ impl DonnaApp {
                 "I could not save structured records because local storage returned an error."
                     .to_owned()
             }
+        }
+    }
+
+    fn try_execute_todo_query(&self, message: &str) -> Option<String> {
+        let Some(store) = &self.store else {
+            return None;
+        };
+
+        let Some(query_type) = self.memory_extractor.detect_todo_query(message) else {
+            return None;
+        };
+
+        Some(self.execute_todo_query(&query_type, store))
+    }
+
+    fn execute_todo_query(&self, query_type: &str, store: &LocalStore) -> String {
+        match query_type {
+            "open" => {
+                match store.open_todos(50) {
+                    Ok(todos) if todos.is_empty() => {
+                        "You have no open todos.".to_owned()
+                    }
+                    Ok(todos) => {
+                        let mut result = format!("You have {} open todo(es):\n", todos.len());
+                        for (i, todo) in todos.iter().enumerate() {
+                            let due_str = if let Some(due_at) = todo.due_at {
+                                format!(" (due: {})", DonnaApp::format_timestamp(due_at))
+                            } else {
+                                String::new()
+                            };
+                            result.push_str(&format!(
+                                "{}. [{}] {}{}\n",
+                                i + 1,
+                                todo.severity.to_uppercase(),
+                                todo.title,
+                                due_str
+                            ));
+                        }
+                        result
+                    }
+                    Err(error) => format!("I cannot read your todos: {error}"),
+                }
+            }
+            "completed" => {
+                match store.completed_todos(50) {
+                    Ok(todos) if todos.is_empty() => {
+                        "You have no completed todos.".to_owned()
+                    }
+                    Ok(todos) => {
+                        let mut result = format!("You have {} completed todo(es):\n", todos.len());
+                        for (i, todo) in todos.iter().enumerate() {
+                            result.push_str(&format!("{}. {}\n", i + 1, todo.title));
+                        }
+                        result
+                    }
+                    Err(error) => format!("I cannot read your todos: {error}"),
+                }
+            }
+            "today" => {
+                match store.todos_for_today() {
+                    Ok(todos) if todos.is_empty() => {
+                        "You have no todos for today.".to_owned()
+                    }
+                    Ok(todos) => {
+                        let mut result = format!("You have {} todo(es) for today:\n", todos.len());
+                        for (i, todo) in todos.iter().enumerate() {
+                            result.push_str(&format!(
+                                "{}. [{}] {}\n",
+                                i + 1,
+                                todo.severity.to_uppercase(),
+                                todo.title
+                            ));
+                        }
+                        result
+                    }
+                    Err(error) => format!("I cannot read your todos: {error}"),
+                }
+            }
+            "tomorrow" => {
+                match store.todos_for_tomorrow() {
+                    Ok(todos) if todos.is_empty() => {
+                        "You have no todos for tomorrow.".to_owned()
+                    }
+                    Ok(todos) => {
+                        let mut result = format!("You have {} todo(es) for tomorrow:\n", todos.len());
+                        for (i, todo) in todos.iter().enumerate() {
+                            result.push_str(&format!(
+                                "{}. [{}] {}\n",
+                                i + 1,
+                                todo.severity.to_uppercase(),
+                                todo.title
+                            ));
+                        }
+                        result
+                    }
+                    Err(error) => format!("I cannot read your todos: {error}"),
+                }
+            }
+            "overdue" => {
+                match store.overdue_todos() {
+                    Ok(todos) if todos.is_empty() => {
+                        "You have no overdue todos.".to_owned()
+                    }
+                    Ok(todos) => {
+                        let mut result = format!("You have {} overdue todo(es):\n", todos.len());
+                        for (i, todo) in todos.iter().enumerate() {
+                            let due_str = if let Some(due_at) = todo.due_at {
+                                format!(" (was due: {})", DonnaApp::format_timestamp(due_at))
+                            } else {
+                                String::new()
+                            };
+                            result.push_str(&format!(
+                                "{}. [{}] {}{}\n",
+                                i + 1,
+                                todo.severity.to_uppercase(),
+                                todo.title,
+                                due_str
+                            ));
+                        }
+                        result
+                    }
+                    Err(error) => format!("I cannot read your todos: {error}"),
+                }
+            }
+            _ => "I don't understand that query type.".to_owned(),
+        }
+    }
+
+    fn format_timestamp(seconds: i64) -> String {
+        use std::time::UNIX_EPOCH;
+        let duration = std::time::Duration::from_secs(seconds as u64);
+        let secs_since_epoch = duration.as_secs() as i64;
+        let days_since_epoch = secs_since_epoch / 86400;
+        let remaining_secs = secs_since_epoch % 86400;
+        let hours = (remaining_secs / 3600) as u32;
+        let minutes = ((remaining_secs % 3600) / 60) as u32;
+
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        let now_days = now_secs / 86400;
+        let offset_days = days_since_epoch - now_days;
+
+        match offset_days {
+            0 => format!("today at {:02}:{:02}", hours, minutes),
+            1 => format!("tomorrow at {:02}:{:02}", hours, minutes),
+            -1 => format!("yesterday at {:02}:{:02}", hours, minutes),
+            d if d > 0 => format!("in {d} days"),
+            d => format!("{} days ago", -d),
         }
     }
 

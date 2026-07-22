@@ -182,6 +182,66 @@ impl LocalStore {
         Ok(todos)
     }
 
+    pub fn todos_for_today(&self) -> Result<Vec<StoredTodo>, StorageError> {
+        let now = now_seconds()?;
+        let start_of_day = (now / 86400) * 86400;
+        let end_of_day = start_of_day + 86400;
+
+        let mut statement = self.connection.prepare(
+            "SELECT id, title, notes, status, source, related_topic, severity, due_at,
+                    snoozed_until, stale_at, created_at, updated_at, completed_at,
+                    dismissed_at
+             FROM todos
+             WHERE status IN ('open', 'snoozed')
+               AND due_at >= ?1 AND due_at < ?2
+             ORDER BY severity DESC, due_at ASC",
+        )?;
+        let todos = statement
+            .query_map(params![start_of_day, end_of_day], todo_from_row)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(todos)
+    }
+
+    pub fn todos_for_tomorrow(&self) -> Result<Vec<StoredTodo>, StorageError> {
+        let now = now_seconds()?;
+        let start_of_day = ((now / 86400) + 1) * 86400;
+        let end_of_day = start_of_day + 86400;
+
+        let mut statement = self.connection.prepare(
+            "SELECT id, title, notes, status, source, related_topic, severity, due_at,
+                    snoozed_until, stale_at, created_at, updated_at, completed_at,
+                    dismissed_at
+             FROM todos
+             WHERE status IN ('open', 'snoozed')
+               AND due_at >= ?1 AND due_at < ?2
+             ORDER BY severity DESC, due_at ASC",
+        )?;
+        let todos = statement
+            .query_map(params![start_of_day, end_of_day], todo_from_row)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(todos)
+    }
+
+    pub fn overdue_todos(&self) -> Result<Vec<StoredTodo>, StorageError> {
+        let now = now_seconds()?;
+        let start_of_today = (now / 86400) * 86400;
+
+        let mut statement = self.connection.prepare(
+            "SELECT id, title, notes, status, source, related_topic, severity, due_at,
+                    snoozed_until, stale_at, created_at, updated_at, completed_at,
+                    dismissed_at
+             FROM todos
+             WHERE status IN ('open', 'snoozed')
+               AND due_at IS NOT NULL
+               AND due_at < ?1
+             ORDER BY due_at ASC",
+        )?;
+        let todos = statement
+            .query_map(params![start_of_today], todo_from_row)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(todos)
+    }
+
     pub fn update_todo_status(&self, id: i64, status: &str) -> Result<StoredTodo, StorageError> {
         let now = now_seconds()?;
         let completed_at = (status == "done").then_some(now);

@@ -1,0 +1,159 @@
+# Extraction Patterns Configuration
+# This file defines how Donna extracts structured information from your messages
+# in shell mode (when not using AI providers for real-time chat).
+#
+# Location: ~/.config/donna/extraction_patterns.toml
+# If this file doesn't exist, Donna uses built-in defaults.
+
+[todos]
+# Trigger phrases that indicate a todo item.
+# Each has a phrase and a default severity level.
+# Severity: "high", "middle" (default), or "low"
+[[todos.triggers]]
+phrase = "i need to "
+default_severity = "middle"
+
+[[todos.triggers]]
+phrase = "i have to "
+default_severity = "middle"
+
+[[todos.triggers]]
+phrase = "i must "
+default_severity = "high"
+
+[[todos.triggers]]
+phrase = "i should "
+default_severity = "low"
+
+[[todos.triggers]]
+phrase = "don't forget to "
+default_severity = "middle"
+
+[[todos.triggers]]
+phrase = "remember to "
+default_severity = "middle"
+
+[[todos.triggers]]
+phrase = "todo: "
+default_severity = "middle"
+
+[[todos.triggers]]
+phrase = "task: "
+default_severity = "middle"
+
+[[todos.triggers]]
+phrase = "add todo: "
+default_severity = "middle"
+
+[[todos.triggers]]
+phrase = "add task: "
+default_severity = "middle"
+
+# Patterns that indicate HIGH severity
+# If any of these appear in your message, the todo gets "high" priority
+high_severity_patterns = [
+    "high priority",
+    "urgent",
+    "critical",
+    "important",
+]
+
+# Patterns that indicate LOW severity
+# If any of these appear in your message, the todo gets "low" priority
+low_severity_patterns = [
+    "low priority",
+    "when you get a chance",
+    "whenever",
+]
+
+# Due date patterns
+# Each pattern maps to a number of days from today (0 = today, 1 = tomorrow, etc.)
+[[todos.due_date_patterns]]
+pattern = "tomorrow"
+days_offset = 1
+
+[[todos.due_date_patterns]]
+pattern = "today"
+days_offset = 0
+
+[[todos.due_date_patterns]]
+pattern = "asap"
+days_offset = 0
+
+[[todos.due_date_patterns]]
+pattern = "now"
+days_offset = 0
+
+[[todos.due_date_patterns]]
+pattern = "this week"
+days_offset = 7
+
+[[todos.due_date_patterns]]
+pattern = "next week"
+days_offset = 14
+
+# Query patterns that should NOT create todos
+# These are questions, not action items. If a message starts with any of these,
+# no todo will be extracted.
+query_patterns = [
+    "what do i need to",
+    "what do i have to",
+    "what should i",
+    "what must i",
+]
+
+# Todo query patterns
+# When the user asks about todos, these patterns trigger the appropriate query.
+# Query types: "open", "completed", "today", "tomorrow", "overdue"
+# NOTE: More specific patterns should be listed before generic ones (e.g., "todo for tomorrow" before "do i have")
+[[todos.todo_queries]]
+pattern = "todo for tomorrow"
+query_type = "tomorrow"
+
+[[todos.todo_queries]]
+pattern = "todo tomorrow"
+query_type = "tomorrow"
+
+[[todos.todo_queries]]
+pattern = "for tomorrow"
+query_type = "tomorrow"
+
+[[todos.todo_queries]]
+pattern = "todo for today"
+query_type = "today"
+
+[[todos.todo_queries]]
+pattern = "todo today"
+query_type = "today"
+
+[[todos.todo_queries]]
+pattern = "for today"
+query_type = "today"
+
+[[todos.todo_queries]]
+pattern = "open todo"
+query_type = "open"
+
+[[todos.todo_queries]]
+pattern = "open task"
+query_type = "open"
+
+[[todos.todo_queries]]
+pattern = "do i have"
+query_type = "open"
+
+[[todos.todo_queries]]
+pattern = "what todo"
+query_type = "open"
+
+[[todos.todo_queries]]
+pattern = "completed todo"
+query_type = "completed"
+
+[[todos.todo_queries]]
+pattern = "done todo"
+query_type = "completed"
+
+[[todos.todo_queries]]
+pattern = "overdue"
+query_type = "overdue"
