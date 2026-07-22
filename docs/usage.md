@@ -313,6 +313,78 @@ follow-ups, task runs, task findings, synced Microsoft data, notes metadata, syn
 state, local state, attention items, audit log, and search index. The schema does
 not create raw Donna chat transcript tables.
 
+## Todos
+
+Todos are action items created from your chat messages. Donna automatically
+extracts todos when you mention them naturally in conversation, and you can also
+create them explicitly via tool calls.
+
+### Creating Todos
+
+Todos are created automatically when you write messages that include action
+items. Donna extracts the intent and stores it as a structured todo with
+optional metadata.
+
+Example chat message:
+
+```
+You: I need to file the receipts from the conference, mark it as high priority
+and due tomorrow.
+```
+
+From this message, Donna creates a todo:
+- **title**: "file receipts from the conference"
+- **severity**: high (you said "high priority")
+- **due_at**: tomorrow's date
+- **source**: donna_chat
+
+The todo is saved to the local database and appears in your todo list.
+
+### Todo Fields
+
+Each todo has:
+
+- `title`: what needs to be done (required)
+- `notes`: optional additional details
+- `severity`: priority level — `low`, `middle` (default), or `high`
+- `related_topic`: optional category or context
+- `due_at`: optional Unix timestamp for when it's due
+- `status`: one of `open`, `done`, or `dismissed` (defaults to open)
+- `source`: where it came from (e.g., `donna_chat`)
+- `created_at`, `updated_at`: timestamps
+- `completed_at`, `dismissed_at`: optional completion timestamps
+- `snoozed_until`: optional snooze timestamp
+
+### Reading Todos
+
+You can ask Donna to show your todos:
+
+```
+You: What are my open todos?
+
+Donna: I found X todos:
+- file receipts from the conference (high priority, due tomorrow)
+- review the Q2 report (middle priority, no due date)
+```
+
+Donna can also reference your todos in daily planning tasks or when answering
+questions about your workload. Search results include todo titles, notes, and
+metadata, but the raw content is only used for context — Donna will not modify
+or complete todos without your explicit request.
+
+### Todo Operations
+
+Common todo operations:
+
+- **Create**: mention action items in chat (automatic) or use explicit tool call
+- **List**: ask "what are my todos?" or "what's due today?"
+- **Complete**: ask "mark X as done"
+- **Snooze**: ask "snooze X until tomorrow"
+- **Delete**: ask "dismiss X" or "remove X from my list"
+
+Todos are stored locally in SQLite and are available for search and context
+across your entire chat session.
+
 ## Tasks And Markdown Prompts
 
 Donna reads task definitions from:
