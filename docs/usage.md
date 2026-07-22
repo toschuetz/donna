@@ -92,7 +92,8 @@ done
 4. Run `donna --auth` if you want Microsoft Graph auth configured.
 5. Add task TOML files under `~/.config/donna/tasks/` if you want background
    task definitions available.
-6. Set `[notes].obsidian_vault_path` if you want Obsidian metadata indexing.
+6. Add vault entries under `[notes]` if you want Obsidian metadata indexing (see
+   Configuration section below).
 
 ## Desktop UI
 
@@ -197,7 +198,16 @@ scopes = [
 ]
 
 [notes]
-# obsidian_vault_path = "/home/you/Notes"
+# Add Obsidian vaults here for metadata indexing
+# [[notes.vaults]]
+# path = "/home/you/Notes"
+# label = "My Notes"
+# scope = "personal"
+
+# [[notes.vaults]]
+# path = "/home/you/Work/Notes"
+# label = "Work Notes"
+# scope = "work"
 
 [prompts]
 system_prompt_path = "/home/you/.config/donna/prompts/system.md"
@@ -446,15 +456,31 @@ preserve the last cursor or delta link for a later retry.
 
 ## Obsidian Notes
 
-Set an Obsidian vault path in TOML:
+Configure one or more Obsidian vaults in TOML:
 
 ```toml
-[notes]
-obsidian_vault_path = "/home/you/Notes"
+[[notes.vaults]]
+path = "/home/you/Notes"
+label = "My Notes"
+scope = "personal"
+
+[[notes.vaults]]
+path = "/home/you/Work/Notes"
+label = "Work Notes"
+scope = "work"
 ```
 
-Donna's Obsidian indexer walks Markdown files in the vault and stores metadata:
+Each vault has:
 
+- `path`: absolute path to the vault directory.
+- `label`: human-readable name shown in search results and tool context.
+- `scope`: optional context label (`work`, `personal`, or custom) for filtering
+  vault access per task or conversation context.
+
+Donna's Obsidian indexer walks Markdown files in all configured vaults and stores
+metadata:
+
+- vault label and scope
 - note path
 - title
 - headings
@@ -462,9 +488,57 @@ Donna's Obsidian indexer walks Markdown files in the vault and stores metadata:
 - wiki links and Markdown links
 - modified time
 
-The indexer reads note files locally to derive metadata, but it stores metadata
-rather than note bodies. Writing or editing notes remains an approval-gated
-external action.
+Indexing runs automatically when Donna starts and is skipped for vault paths that
+do not exist. The indexer reads note files locally to derive metadata, but it
+stores metadata rather than note bodies. Writing or editing notes remains an
+approval-gated external action.
+
+## Secret Storage
+
+Donna supports multiple secret storage backends to manage API keys, OAuth tokens,
+and passwords.
+
+### OS Keyring (Default)
+
+By default, Donna stores secrets in the operating system's native secret storage
+(macOS Keychain, Linux Secret Service, Windows Credential Manager). No additional
+configuration is required.
+
+### KeePassXC
+
+Donna can use KeePassXC databases as secret stores. This is useful for managing
+personal and work secrets separately, or when you prefer centralized KeePass
+management.
+
+Configure one or more KeePassXC databases in TOML:
+
+```toml
+[[keepassxc.databases]]
+path = "/home/you/.local/share/keepassxc/donna-personal.kdbx"
+# password_ref = "donna/keepassxc-personal"
+# prefix = "donna/personal"
+
+[[keepassxc.databases]]
+path = "/home/you/.local/share/keepassxc/donna-work.kdbx"
+# password_ref = "donna/keepassxc-work"
+# prefix = "donna/work"
+```
+
+Each database has:
+
+- `path`: absolute path to the KeePassXC database file.
+- `password_ref`: optional OS secret storage reference for the master password.
+  Defaults to `donna/keepassxc-master` if not specified.
+- `prefix`: optional prefix for secret lookups. When set, this database handles
+  references starting with that prefix. Without a prefix, the database acts as a
+  catch-all fallback.
+
+On first use of a KeePassXC database, Donna prompts you to unlock it. The master
+password is stored in OS secret storage so subsequent uses do not require
+re-entry.
+
+Secret lookup in KeePassXC uses the reference name (e.g., `donna/openai`,
+`donna/personal/github-token`) to find matching entries in the database.
 
 ## Search, Trust, And External Content
 

@@ -17,6 +17,7 @@ use donna_harness::tools::{
     execute_tool_call_from_model, humanize_model_todo_leak, local_tool_prompt,
 };
 use donna_integrations::microsoft::background_sync::run_sync_once as run_microsoft_sync_once;
+use donna_integrations::notes::index_all_vaults;
 use donna_integrations::secrets::{KeyringSecretStore, SecretStore};
 use donna_storage::{LocalStore, StoredMemory};
 use eframe::egui::{
@@ -182,6 +183,11 @@ impl DonnaApp {
             Err(error) => (None, Some(error.to_string())),
         };
         let mut config_notice = config_notice.or(storage_notice);
+        if let Some(ref store) = store {
+            if let Err(error) = index_all_vaults(&config.notes.vaults, store) {
+                eprintln!("donna: failed to index vaults: {error}");
+            }
+        }
         let models = ModelRegistry::from_config(&config);
         let selected_model_id = models
             .normalized_selected_id(&config.ai.chat.selected_model)

@@ -2,6 +2,7 @@ use donna_config::AppConfig;
 use donna_integrations::auth::run_auth_wizard;
 use donna_integrations::keepassxc::KeePassXcSecretStore;
 use donna_integrations::microsoft::background_sync::run_sync_once as run_microsoft_sync_once;
+use donna_integrations::notes::index_all_vaults;
 use donna_integrations::secrets::{KeyringSecretStore, SecretStore};
 use donna_storage::LocalStore;
 use donna_ui::app::{DonnaApp, native_options};
@@ -96,6 +97,10 @@ fn run_hidden_daemon(
         }
     };
     let secret_store = resolve_secret_store(&config);
+    eprintln!("donna hidden: indexing vaults (startup)");
+    if let Err(error) = index_all_vaults(&config.notes.vaults, &store) {
+        eprintln!("donna hidden: failed to index vaults on startup: {error}");
+    }
     eprintln!("donna hidden: triggering Microsoft sync (startup)");
     if let Err(error) = run_microsoft_sync_once(&store, &config, secret_store.as_ref()) {
         eprintln!("donna hidden: microsoft sync failed on startup: {error}");
